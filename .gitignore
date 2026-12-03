@@ -20,8 +20,14 @@ Thumbs.db
 
 # 日志与本地环境变量
 *.log
-.env
-.env.local
+.env*
+!.env.example
+**/secrets/
+*.key
+*.pem
+*.p12
+*.pfx
+*.keystore
 
 # 冒烟测试截图
 scripts/shots/
