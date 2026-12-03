@@ -9,6 +9,7 @@ import com.lexaid.auth.dto.UserVO;
 import com.lexaid.common.BizException;
 import com.lexaid.common.JwtUtil;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,23 +27,44 @@ public class AuthService {
     private final JwtUtil jwtUtil;
     private final AvatarService avatars;
     private final UserProfileService profiles;
+    private final EmailAuthService emailAuth;
+
+    @Value("${app.mail.enabled:false}")
+    private boolean mailEnabled;
 
     /**
      * 注册：用户名唯一，密码 BCrypt 加密
      */
     public UserVO register(RegisterRequest req) {
+        String email = req.getEmail() == null ? "" : req.getEmail().trim().toLowerCase(java.util.Locale.ROOT);
+        if (mailEnabled && email.isBlank()) {
+            throw new BizException("请输入邮箱地址");
+        }
         Long count = userMapper.selectCount(
                 new LambdaQueryWrapper<User>().eq(User::getUsername, req.getUsername()));
         if (count != null && count > 0) {
             throw new BizException("用户名已存在");
         }
+        if (!email.isBlank()) {
+            Long emailCount = userMapper.selectCount(new LambdaQueryWrapper<User>().eq(User::getEmail, email));
+            if (emailCount != null && emailCount > 0) throw new BizException("邮箱已被使用");
+        }
         User user = new User();
         user.setUsername(req.getUsername());
         user.setPassword(passwordEncoder.encode(req.getPassword()));
+        user.setEmail(email.isBlank() ? null : email);
+        if (!mailEnabled) user.setEmailVerifiedAt(java.time.LocalDateTime.now());
         user.setNickname(req.getNickname() == null || req.getNickname().isBlank()
                 ? req.getUsername() : req.getNickname());
         user.setRole("USER");
         userMapper.insert(user);
+        if (mailEnabled) {
+            try {
+                emailAuth.sendVerification(user);
+            } catch (BizException e) {
+                throw new BizException(503, "账号已创建，但验证邮件发送失败；请在登录页重发验证邮件");
+            }
+        }
         return view(user, null);
     }
 
@@ -54,6 +76,9 @@ public class AuthService {
                 new LambdaQueryWrapper<User>().eq(User::getUsername, req.getUsername()));
         if (user == null || !passwordEncoder.matches(req.getPassword(), user.getPassword())) {
             throw new BizException("用户名或密码错误");
+        }
+        if (mailEnabled && user.getEmail() != null && user.getEmailVerifiedAt() == null) {
+            throw new BizException(403, "请先验证邮箱");
         }
         String token = jwtUtil.generate(user.getId(), user.getUsername(), user.getRole());
         return new LoginResponse(token, view(user, avatars.version(user.getId())));
@@ -99,6 +124,7 @@ public class AuthService {
         return new UserVO(user.getId(), user.getUsername(), user.getNickname(), user.getRole(), avatarVersion,
                 profile.gender(), profile.phone(), profile.examGoal(), profile.legalExamAttempts(),
                 profile.masterExamAttempts(), profile.legalExamYear(), profile.masterExamYear(),
-                profile.legalExamStage(), profile.masterExamStage(), profile.preparationStatus());
+                profile.legalExamStage(), profile.masterExamStage(), profile.preparationStatus(),
+                user.getEmail(), user.getEmailVerifiedAt() != null);
     }
 }

@@ -10,8 +10,8 @@
         </div>
       </div>
       <section class="auth-form" aria-labelledby="account-title">
-        <h1 id="account-title">{{ tab === 'login' ? '账户登录' : '创建账户' }}</h1>
-        <el-radio-group v-model="tab" class="mode-switch" aria-label="账户操作" :disabled="loading">
+        <h1 id="account-title">{{ title }}</h1>
+        <el-radio-group v-if="tab === 'login' || tab === 'register'" v-model="tab" class="mode-switch" aria-label="账户操作" :disabled="loading">
           <el-radio-button value="login">登录</el-radio-button>
           <el-radio-button value="register">注册</el-radio-button>
         </el-radio-group>
@@ -24,37 +24,75 @@
             <el-input id="login-password" v-model="loginForm.password" type="password" placeholder="密码" autocomplete="current-password" show-password />
           </el-form-item>
           <el-button native-type="submit" type="primary" class="submit" :loading="loading">登录</el-button>
+          <div class="auth-links"><el-button link @click="tab = 'forgot'">忘记密码</el-button><el-button link @click="tab = 'resend'">重发验证邮件</el-button></div>
         </el-form>
-        <el-form v-else :model="regForm" label-position="top" @submit.prevent="doRegister">
+        <el-form v-else-if="tab === 'register'" :model="regForm" label-position="top" @submit.prevent="doRegister">
           <el-form-item label="用户名" for="register-username">
             <el-input id="register-username" v-model="regForm.username" maxlength="50" placeholder="2 至 50 个字符" autocomplete="username" />
           </el-form-item>
           <el-form-item label="密码" for="register-password">
             <el-input id="register-password" v-model="regForm.password" type="password" maxlength="50" placeholder="6 至 50 个字符" autocomplete="new-password" show-password />
           </el-form-item>
+          <el-form-item label="邮箱" for="register-email">
+            <el-input id="register-email" v-model="regForm.email" type="email" maxlength="254" placeholder="用于验证和找回密码" autocomplete="email" />
+          </el-form-item>
           <el-form-item label="昵称（选填）" for="register-nickname">
             <el-input id="register-nickname" v-model="regForm.nickname" maxlength="50" placeholder="昵称" autocomplete="nickname" />
           </el-form-item>
           <el-button native-type="submit" type="primary" class="submit" :loading="loading">创建账户</el-button>
         </el-form>
+        <el-form v-else-if="tab === 'forgot' || tab === 'resend'" label-position="top" @submit.prevent="sendEmail">
+          <p class="help-text">{{ tab === 'forgot' ? '填写注册邮箱，我们会发送密码重置链接。' : '填写注册邮箱，重新接收验证链接。' }}</p>
+          <el-form-item label="邮箱" for="recovery-email">
+            <el-input id="recovery-email" v-model="recoveryEmail" type="email" autocomplete="email" />
+          </el-form-item>
+          <el-button native-type="submit" type="primary" class="submit" :loading="loading">发送邮件</el-button>
+          <el-button class="back-button" link @click="tab = 'login'">返回登录</el-button>
+        </el-form>
+        <el-form v-else-if="tab === 'reset'" label-position="top" @submit.prevent="doReset">
+          <el-form-item label="新密码" for="reset-password">
+            <el-input id="reset-password" v-model="newPassword" type="password" maxlength="50" autocomplete="new-password" show-password />
+          </el-form-item>
+          <el-form-item label="确认新密码" for="confirm-password">
+            <el-input id="confirm-password" v-model="confirmPassword" type="password" maxlength="50" autocomplete="new-password" show-password />
+          </el-form-item>
+          <el-button native-type="submit" type="primary" class="submit" :loading="loading">重置密码</el-button>
+          <el-button class="back-button" link @click="tab = 'login'">返回登录</el-button>
+        </el-form>
+        <div v-else-if="tab === 'verify'">
+          <p class="help-text">点击下方按钮完成邮箱验证。</p>
+          <el-button type="primary" class="submit" :loading="loading" @click="doVerify">验证邮箱</el-button>
+          <el-button class="back-button" link @click="tab = 'login'">返回登录</el-button>
+        </div>
       </section>
     </div>
   </main>
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { Reading } from '@element-plus/icons-vue'
 import { useUserStore } from '../../stores/user'
+import { forgotPassword, resendVerification, resetPassword, verifyEmail } from '../../api/auth'
 import readingRoom from '../../assets/reading-room.jpg'
 
 const router = useRouter()
+const route = useRoute()
 const userStore = useUserStore()
 const tab = ref('login')
+const title = computed(() => ({ login: '账户登录', register: '创建账户', forgot: '找回密码', resend: '重发验证邮件', reset: '设置新密码', verify: '验证邮箱' })[tab.value])
 const loading = ref(false)
 const loginForm = reactive({ username: '', password: '' })
-const regForm = reactive({ username: '', password: '', nickname: '' })
+const regForm = reactive({ username: '', password: '', email: '', nickname: '' })
+const recoveryEmail = ref('')
+const newPassword = ref('')
+const confirmPassword = ref('')
+
+watch(() => [route.query.verify, route.query.reset], ([verify, reset]) => {
+  if (typeof verify === 'string') tab.value = 'verify'
+  else if (typeof reset === 'string') tab.value = 'reset'
+}, { immediate: true })
 
 async function doLogin() {
   if (loading.value) return
@@ -74,17 +112,66 @@ async function doLogin() {
 
 async function doRegister() {
   if (loading.value) return
-  if (regForm.username.trim().length < 2 || regForm.password.length < 6) {
-    ElMessage.warning('用户名至少需要 2 个字符，密码至少需要 6 个字符')
+  if (regForm.username.trim().length < 2 || regForm.password.length < 6 || !regForm.email.includes('@')) {
+    ElMessage.warning('请填写用户名、邮箱和至少 6 位密码')
     return
   }
   loading.value = true
   try {
-    await userStore.register(regForm)
-    ElMessage.success('注册成功，请登录')
+    const user = await userStore.register(regForm)
+    ElMessage.success(user.emailVerified === false ? '验证邮件已发送，请检查邮箱' : '注册成功，请登录')
     loginForm.username = regForm.username
-    loginForm.password = regForm.password
+    if (user.emailVerified !== false) loginForm.password = regForm.password
     regForm.password = ''
+    tab.value = 'login'
+  } finally {
+    loading.value = false
+  }
+}
+
+async function sendEmail() {
+  if (loading.value) return
+  if (!recoveryEmail.value.includes('@')) {
+    ElMessage.warning('请输入有效的邮箱地址')
+    return
+  }
+  loading.value = true
+  try {
+    if (tab.value === 'forgot') await forgotPassword(recoveryEmail.value)
+    else await resendVerification(recoveryEmail.value)
+    ElMessage.success('如果邮箱已绑定相应账号，邮件将很快送达')
+    tab.value = 'login'
+  } finally {
+    loading.value = false
+  }
+}
+
+async function doVerify() {
+  if (loading.value || typeof route.query.verify !== 'string') return
+  loading.value = true
+  try {
+    await verifyEmail(route.query.verify)
+    ElMessage.success('邮箱验证成功，请登录')
+    await router.replace('/login')
+    tab.value = 'login'
+  } finally {
+    loading.value = false
+  }
+}
+
+async function doReset() {
+  if (loading.value || typeof route.query.reset !== 'string') return
+  if (newPassword.value.length < 6 || newPassword.value !== confirmPassword.value) {
+    ElMessage.warning('密码至少 6 位，且两次输入需要一致')
+    return
+  }
+  loading.value = true
+  try {
+    await resetPassword(route.query.reset, newPassword.value)
+    newPassword.value = ''
+    confirmPassword.value = ''
+    ElMessage.success('密码已重置，请登录')
+    await router.replace('/login')
     tab.value = 'login'
   } finally {
     loading.value = false
@@ -128,6 +215,9 @@ async function doRegister() {
 .auth-form :deep(.el-form-item__label) { height: auto; line-height: 1.5; margin-bottom: 5px; font-size: .85rem; font-weight: 560; }
 .auth-form :deep(.el-input__wrapper) { min-height: 2.55rem; padding-inline: .75rem; }
 .submit { width: 100%; height: 2.55rem; margin-top: .45rem; font-weight: 600; }
+.auth-links { display: flex; justify-content: space-between; margin-top: .8rem; }
+.back-button { display: block; margin: .8rem auto 0; }
+.help-text { margin: 0 0 1rem; color: var(--lex-muted, #58687b); font-size: .9rem; line-height: 1.6; }
 @media (max-width: 620px) {
   .login-page { align-items: center; }
   .auth-panel { max-width: 27rem; grid-template-columns: 1fr; border-radius: 1.125rem; }

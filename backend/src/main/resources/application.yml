@@ -3,6 +3,19 @@ server:
   port: ${SERVER_PORT:8080}
 
 spring:
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:465}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${SMTP_AUTH:true}
+      mail.smtp.ssl.enable: ${SMTP_SSL:true}
+      mail.smtp.ssl.checkserveridentity: true
+      mail.smtp.ssl.socketFactory.class: ${SMTP_SSL_SOCKET_FACTORY:}
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
   config:
     import: "optional:file:${user.home}/.config/lexaid/deepseek.properties"
   servlet:
@@ -37,6 +50,10 @@ springdoc:
     path: /v3/api-docs
 
 app:
+  mail:
+    enabled: ${APP_MAIL_ENABLED:false}
+    from: ${SMTP_FROM:${SMTP_USERNAME:}}
+    public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:5173}
   jwt:
     # 仅供本机开发；生产环境必须通过 APP_JWT_SECRET 覆盖
     secret: ${APP_JWT_SECRET:LexAid-Development-Only-Secret-Do-Not-Use-In-Production}

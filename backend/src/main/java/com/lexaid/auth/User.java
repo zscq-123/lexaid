@@ -18,6 +18,8 @@ public class User {
     private Long id;
     private String username;
     private String password;
+    private String email;
+    private LocalDateTime emailVerifiedAt;
     private String nickname;
     private String role;
     private LocalDateTime createdAt;

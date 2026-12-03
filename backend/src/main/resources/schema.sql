@@ -8,13 +8,27 @@ CREATE TABLE IF NOT EXISTS `user` (
   id         BIGINT       NOT NULL AUTO_INCREMENT,
   username   VARCHAR(50)  NOT NULL,
   password   VARCHAR(100) NOT NULL,
+  email      VARCHAR(254) DEFAULT NULL,
+  email_verified_at DATETIME DEFAULT NULL,
   nickname   VARCHAR(50)  DEFAULT NULL,
   role       VARCHAR(20)  NOT NULL DEFAULT 'USER',
   created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  UNIQUE KEY uk_user_username (username)
+  UNIQUE KEY uk_user_username (username),
+  UNIQUE KEY uk_user_email (email)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '用户表';
+
+CREATE TABLE IF NOT EXISTS auth_email_token (
+  token_hash  CHAR(64)     NOT NULL,
+  user_id     BIGINT       NOT NULL,
+  purpose     VARCHAR(16)  NOT NULL,
+  expires_at  DATETIME     NOT NULL,
+  consumed_at DATETIME     DEFAULT NULL,
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (token_hash),
+  KEY idx_auth_email_user_purpose (user_id, purpose, created_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS legal_provision (
   id                 BIGINT        NOT NULL AUTO_INCREMENT,

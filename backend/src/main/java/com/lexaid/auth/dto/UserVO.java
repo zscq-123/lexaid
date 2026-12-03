@@ -7,4 +7,5 @@ public record UserVO(Long id, String username, String nickname, String role, Str
                      String gender, String phone, String examGoal,
                      Integer legalExamAttempts, Integer masterExamAttempts,
                      Integer legalExamYear, Integer masterExamYear,
-                     String legalExamStage, String masterExamStage, String preparationStatus) {}
+                     String legalExamStage, String masterExamStage, String preparationStatus,
+                     String email, boolean emailVerified) {}
